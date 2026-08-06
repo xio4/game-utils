@@ -7,7 +7,7 @@ import time
 # export_materials.py v0.1 
 # Blender version >=5.1.2
 #
-# The python script for exports PBR-Materials (Albedo, Normal, ORM maps)
+# The python script for baking and export PBR-Materials (Albedo, Normal, ORM maps)
 #
 # Shading Example:
 #
