@@ -21,11 +21,12 @@ import time
 #                     [Separate Color] (Green) ----------------------------> [Principled BSDF] (Roughness)
 #                     [Separate Color] (Blue)  ----------------------------> [Principled BSDF] (Metallic)
 # 
-# [Normal] (Color) --------------------------------------------------------> [Principled BSDF] (Normal)
-#
+#                                         [Bump] (Normal)------------------> [Principled BSDF] (Normal)
+# [Normal] (Color) ---------------------  [Bump] (Height)
 #                                                                            [Principled BSDF] (BSDF) ----> [Material Output] (Surface)
-#
-#
+
+
+
 # === SETTINGS ===
 RESOLUTION = 1024                    # Texture resolution (512, 1024, 2048, etc.)
 OUTPUT_DIR = bpy.path.abspath("//mats/")  # Save folder (located next to the .blend file)
@@ -43,21 +44,29 @@ def create_plane():
     obj.select_set(True)
 
     obj.name = "__temp_bake_plane__"
+    
+    if hasattr(obj.data, "polygons"):
+        for polygon in obj.data.polygons:
+            polygon.use_smooth = True
+    
     return obj
 
 def delete_object(obj):
     if not obj:
         return;
     
+    # Безопасно сохраняем ссылку на меш перед удалением объекта
     mesh_to_remove = obj.data if hasattr(obj, "data") else None
     mesh_name = mesh_to_remove.name if mesh_to_remove else None
     
     if obj != bpy.context.active_object:
         bpy.context.view_layer.objects.active = obj
+        # (Необязательно) Дополнительно выделяем его во вьюпорте
         obj.select_set(True)
     
     bpy.ops.object.delete(use_global=False)
     
+    # Полностью вычищаем данные геометрии (меша) из памяти Blender
     if mesh_name and mesh_name in bpy.data.meshes:
         try:
             bpy.data.meshes.remove(bpy.data.meshes[mesh_name], do_unlink=True)
@@ -154,7 +163,9 @@ def process_single_mat(mat):
     # 2. Normal Map Baking
     print("Baking Normal...")
     normal_img = create_bake_image(f"{MATERIAL_NAME}_normal", RESOLUTION, RESOLUTION, is_color=False)
+    
     bake_map(mat, node_tree, normal_img, 'NORMAL')
+
     normal_img.filepath_raw = os.path.join(OUTPUT_DIR, f"{MATERIAL_NAME}_normal.png")
     normal_img.save()
     bpy.data.images.remove(normal_img)
@@ -178,12 +189,15 @@ def process_single_mat(mat):
     print("Packing ORM map...")
     orm_img = create_bake_image(f"{MATERIAL_NAME}_orm", RESOLUTION, RESOLUTION, is_color=False)
 
+    # Этот синтаксис[:] выгружает пиксели мгновенно на уровне C без вылетов
     pixels_ao = ao_img.pixels[:]
     pixels_rough = rough_img.pixels[:]
     pixels_metal = metal_img.pixels[:]
     
+    # Создаем базовый список
     orm_pixels = [1.0] * (RESOLUTION * RESOLUTION * 4)
     
+    # Упаковываем каналы срезами шаг 4
     orm_pixels[0::4] = pixels_ao[0::4]
     orm_pixels[1::4] = pixels_rough[0::4]
     orm_pixels[2::4] = pixels_metal[0::4]
